@@ -1,0 +1,1516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DiskGuard Pro — System Monitor</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Bebas+Neue&family=Space+Grotesk:wght@300;400;600&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:       #080b10;
+    --bg2:      #0d1117;
+    --bg3:      #111820;
+    --border:   #1e2d3d;
+    --border2:  #243447;
+    --accent:   #00d4ff;
+    --accent2:  #ff6b35;
+    --accent3:  #a8ff3e;
+    --warn:     #ffcc00;
+    --danger:   #ff3366;
+    --text:     #c9d8e8;
+    --muted:    #4a6580;
+    --card-glow:#00d4ff18;
+    --red-glow: #ff336618;
+    --green-glow:#a8ff3e15;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 13px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Scanline overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px, rgba(0,0,0,.08) 2px, rgba(0,0,0,.08) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── Header ── */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #0d1117 0%, #0a1520 100%);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent2), var(--accent));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    animation: spin-slow 8s linear infinite;
+    box-shadow: 0 0 20px var(--accent)55;
+  }
+  @keyframes spin-slow { to { filter: hue-rotate(360deg); } }
+  .logo-text { font-family: 'Bebas Neue', sans-serif; font-size: 26px; letter-spacing: 3px; color: var(--accent); }
+  .logo-sub  { font-size: 10px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; }
+
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent3);
+    box-shadow: 0 0 8px var(--accent3);
+    animation: pulse 2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.3)} }
+
+  .clock { font-family: 'JetBrains Mono', monospace; font-size: 13px; color: var(--muted); }
+  .btn {
+    padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border2);
+    background: transparent; color: var(--text); cursor: pointer; font-family: inherit;
+    font-size: 12px; letter-spacing: .5px; transition: all .2s;
+  }
+  .btn:hover { background: var(--border2); color: #fff; border-color: var(--accent); }
+  .btn.danger { border-color: var(--danger); color: var(--danger); }
+  .btn.danger:hover { background: var(--danger)22; }
+  .btn.primary { border-color: var(--accent); color: var(--accent); }
+  .btn.primary:hover { background: var(--accent)22; }
+
+  /* ── Alert Banner ── */
+  .alert-banner {
+    display: none; align-items: center; gap: 10px;
+    padding: 10px 24px; background: var(--danger)22;
+    border-bottom: 1px solid var(--danger)55;
+    font-size: 12px; color: var(--danger);
+    animation: blink-bg 1.5s infinite;
+  }
+  .alert-banner.show { display: flex; }
+  @keyframes blink-bg { 0%,100%{background:var(--danger)22} 50%{background:var(--danger)33} }
+
+  /* ── Layout ── */
+  .layout { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 60px); }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    background: var(--bg2);
+    padding: 20px 0;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .nav-section { padding: 8px 16px 4px; font-size: 9px; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--muted); }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 20px; cursor: pointer; border-left: 3px solid transparent;
+    transition: all .15s; font-size: 12px; color: var(--muted);
+    border-radius: 0;
+  }
+  .nav-item:hover { background: var(--bg3); color: var(--text); border-left-color: var(--border2); }
+  .nav-item.active { background: var(--card-glow); color: var(--accent); border-left-color: var(--accent); }
+  .nav-item .icon { font-size: 14px; width: 18px; text-align: center; }
+  .nav-badge {
+    margin-left: auto; background: var(--danger); color: #fff;
+    font-size: 9px; padding: 1px 5px; border-radius: 10px; font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* ── Main Content ── */
+  .main { padding: 20px 24px; overflow-y: auto; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* ── Section Title ── */
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif; font-size: 20px;
+    letter-spacing: 3px; color: var(--text); margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-title::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  /* ── Grid layouts ── */
+  .grid-4 { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 16px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+
+  /* ── Metric Card ── */
+  .card {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px;
+    position: relative; overflow: hidden;
+    transition: border-color .2s;
+  }
+  .card:hover { border-color: var(--border2); }
+  .card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent)55, transparent);
+  }
+  .card.danger::before { background: linear-gradient(90deg, transparent, var(--danger)88, transparent); }
+  .card.warn::before { background: linear-gradient(90deg, transparent, var(--warn)88, transparent); }
+  .card.green::before { background: linear-gradient(90deg, transparent, var(--accent3)88, transparent); }
+
+  .card-label {
+    font-size: 9px; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .card-value {
+    font-family: 'JetBrains Mono', monospace; font-size: 28px;
+    font-weight: 700; color: var(--accent); line-height: 1;
+  }
+  .card-value.danger { color: var(--danger); }
+  .card-value.warn   { color: var(--warn); }
+  .card-value.green  { color: var(--accent3); }
+  .card-sub { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  /* ── Progress bar ── */
+  .progress-wrap { margin-top: 10px; }
+  .progress-track {
+    height: 4px; background: var(--border); border-radius: 2px; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 2px; transition: width .8s ease;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .progress-fill.warn   { background: var(--warn);   box-shadow: 0 0 8px var(--warn); }
+  .progress-fill.danger { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+
+  /* ── Disk Gauge ── */
+  .disk-gauge-wrap {
+    background: var(--bg2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 16px; margin-bottom: 12px;
+  }
+  .disk-gauge-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
+  .disk-name { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text); }
+  .disk-mount { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .disk-pct  { font-family: 'Bebas Neue', sans-serif; font-size: 32px; }
+  .disk-segments {
+    display: flex; gap: 3px; height: 20px; border-radius: 4px; overflow: hidden; margin-bottom: 8px;
+  }
+  .seg-used  { background: linear-gradient(90deg, var(--accent2), var(--danger)); transition: flex .8s ease; }
+  .seg-free  { background: var(--border); transition: flex .8s ease; }
+  .disk-stats { display: flex; justify-content: space-between; }
+  .disk-stat  { font-size: 10px; color: var(--muted); }
+  .disk-stat span { color: var(--text); font-family: 'JetBrains Mono', monospace; }
+
+  /* ── Table ── */
+  .table-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
+  .table-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .table-title  { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; }
+  th {
+    text-align: left; padding: 8px 12px; font-size: 9px; letter-spacing: 1.5px;
+    text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border);
+    background: var(--bg3); font-weight: 400;
+  }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--border)88; font-size: 12px; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg3); }
+  .mono { font-family: 'JetBrains Mono', monospace; font-size: 11px; }
+  .tag {
+    display: inline-block; padding: 2px 7px; border-radius: 3px; font-size: 9px;
+    letter-spacing: 1px; text-transform: uppercase; font-family: 'JetBrains Mono', monospace;
+  }
+  .tag.created  { background: var(--accent3)22; color: var(--accent3); border: 1px solid var(--accent3)44; }
+  .tag.modified { background: var(--warn)22;    color: var(--warn);    border: 1px solid var(--warn)44; }
+  .tag.moved    { background: var(--accent)22;  color: var(--accent);  border: 1px solid var(--accent)44; }
+  .tag.deleted  { background: var(--danger)22;  color: var(--danger);  border: 1px solid var(--danger)44; }
+
+  /* ── Mini bar in table ── */
+  .mini-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .mini-bar { height: 6px; border-radius: 3px; min-width: 4px; transition: width .5s; }
+  .mini-bar.accent { background: linear-gradient(90deg, var(--accent), var(--accent2)); box-shadow: 0 0 6px var(--accent)55; }
+  .mini-bar.warn   { background: var(--warn); box-shadow: 0 0 6px var(--warn)55; }
+  .mini-bar.danger { background: var(--danger); box-shadow: 0 0 6px var(--danger)55; }
+  .mini-bar.green  { background: var(--accent3); box-shadow: 0 0 6px var(--accent3)55; }
+
+  /* ── Sparkline chart ── */
+  .chart-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .chart-title { font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  canvas { display: block; }
+
+  /* ── File activity feed ── */
+  .feed-wrap { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-bottom: 16px; max-height: 320px; }
+  .feed-header { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; background: var(--bg3); }
+  .feed-body   { overflow-y: auto; max-height: 272px; }
+  .feed-item {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 8px 16px; border-bottom: 1px solid var(--border)55;
+    animation: slide-in .3s ease;
+  }
+  @keyframes slide-in { from { opacity:0; transform: translateX(-10px); } to { opacity:1; transform: none; } }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-time { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap; padding-top: 2px; min-width: 60px; }
+  .feed-path { font-size: 11px; color: var(--text); word-break: break-all; }
+  .feed-path .dir { color: var(--muted); }
+  .feed-size { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); white-space: nowrap; padding-top: 2px; }
+
+  /* ── Process rows with bar ── */
+  .proc-bar-row { display: flex; align-items: center; gap: 8px; }
+  .proc-bar-bg  { flex: 1; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .proc-bar-fill { height: 100%; border-radius: 3px; transition: width .5s; }
+
+  /* ── Cleanup panel ── */
+  .cleanup-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 16px; }
+  .cleanup-card {
+    background: var(--bg2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; cursor: pointer; transition: all .2s; user-select: none;
+  }
+  .cleanup-card:hover { border-color: var(--accent)55; background: var(--card-glow); }
+  .cleanup-card.selected { border-color: var(--accent); background: var(--card-glow); }
+  .cleanup-card.selected .cc-check { opacity: 1; }
+  .cc-check { opacity: 0; color: var(--accent3); font-size: 16px; float: right; transition: opacity .2s; }
+  .cc-name { font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .cc-size { font-family: 'JetBrains Mono', monospace; font-size: 18px; color: var(--warn); }
+  .cc-path { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+  .cleanup-actions { display: flex; gap: 10px; align-items: center; }
+  .dry-run-toggle { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .toggle-switch {
+    width: 36px; height: 18px; background: var(--border); border-radius: 10px;
+    position: relative; transition: background .2s;
+  }
+  .toggle-switch.on { background: var(--accent3); }
+  .toggle-switch::after {
+    content: ''; position: absolute; top: 2px; left: 2px;
+    width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .2s;
+  }
+  .toggle-switch.on::after { left: 20px; }
+
+  .cleanup-result {
+    background: var(--bg3); border: 1px solid var(--border2); border-radius: 8px;
+    padding: 14px; margin-top: 12px; display: none; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  }
+  .cleanup-result.show { display: block; }
+  .cleanup-result-line { padding: 2px 0; }
+  .cleanup-result-line .freed { color: var(--accent3); }
+  .cleanup-result-line .path  { color: var(--muted); }
+
+  /* ── Alerts page ── */
+  .alert-item {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 12px 16px; border-bottom: 1px solid var(--border)55;
+  }
+  .alert-item .al-icon { font-size: 18px; flex-shrink: 0; }
+  .alert-item .al-body { flex: 1; }
+  .alert-item .al-title { font-size: 13px; font-weight: 600; }
+  .alert-item .al-detail { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .alert-item .al-time   { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--muted); }
+  .alert-item.critical { border-left: 3px solid var(--danger); background: var(--red-glow); }
+  .alert-item.warning  { border-left: 3px solid var(--warn); }
+  .alert-item.info     { border-left: 3px solid var(--accent); }
+
+  /* ── Tooltip ── */
+  .tooltip { position: relative; }
+  .tooltip:hover::after {
+    content: attr(data-tip);
+    position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background: #111820; border: 1px solid var(--border2);
+    color: var(--text); font-size: 10px; padding: 4px 8px; border-radius: 4px;
+    white-space: nowrap; pointer-events: none; z-index: 999;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg2); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+  /* ── Loading shimmer ── */
+  .shimmer {
+    background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+    border-radius: 4px; height: 12px;
+  }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { display: none; }
+    .grid-4 { grid-template-columns: 1fr 1fr; }
+    .grid-3, .cleanup-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Alert Banner ── -->
+<div class="alert-banner" id="alertBanner">
+  <span>⚠</span>
+  <span id="alertText">CRITICAL: Disk usage exceeded threshold</span>
+  <button class="btn danger" style="margin-left:auto;padding:3px 10px" onclick="document.getElementById('alertBanner').classList.remove('show')">Dismiss</button>
+</div>
+
+<!-- ── Header ── -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">🖴</div>
+    <div>
+      <div class="logo-text">DiskGuard Pro</div>
+      <div class="logo-sub">System Monitor v2.0</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="status-dot tooltip" data-tip="Live monitoring active"></div>
+    <div class="clock" id="clock">--:--:--</div>
+    <button class="btn primary" onclick="refreshAll()">↻ Refresh</button>
+    <button class="btn" onclick="exportReport()">⬇ Export</button>
+  </div>
+</header>
+
+<!-- ── Layout ── -->
+<div class="layout">
+
+  <!-- ── Sidebar ── -->
+  <nav class="sidebar">
+    <div class="nav-section">Overview</div>
+    <div class="nav-item active" onclick="showPage('dashboard',this)">
+      <span class="icon">📊</span> Dashboard
+    </div>
+    <div class="nav-item" onclick="showPage('disks',this)">
+      <span class="icon">💾</span> Disk Partitions
+    </div>
+
+    <div class="nav-section">Files</div>
+    <div class="nav-item" onclick="showPage('files',this)">
+      <span class="icon">📁</span> File Activity
+    </div>
+    <div class="nav-item" onclick="showPage('largeFolders',this)">
+      <span class="icon">📦</span> Large Folders
+    </div>
+
+    <div class="nav-section">Processes</div>
+    <div class="nav-item" onclick="showPage('processes',this)">
+      <span class="icon">⚙️</span> Process Disk Usage
+    </div>
+    <div class="nav-item" onclick="showPage('ioUsage',this)">
+      <span class="icon">📝</span> I/O Writes
+    </div>
+
+    <div class="nav-section">Health</div>
+    <div class="nav-item" onclick="showPage('health',this)">
+      <span class="icon">🧠</span> System Health
+    </div>
+    <div class="nav-item" onclick="showPage('trends',this)">
+      <span class="icon">📈</span> Trends
+    </div>
+
+    <div class="nav-section">Tools</div>
+    <div class="nav-item" onclick="showPage('cleanup',this)">
+      <span class="icon">🧹</span> Safe Cleanup
+    </div>
+    <div class="nav-item" onclick="showPage('alerts',this)">
+      <span class="icon">🔔</span> Alerts
+      <span class="nav-badge" id="alertCount">0</span>
+    </div>
+  </nav>
+
+  <!-- ── Main ── -->
+  <main class="main">
+
+    <!-- ═══ DASHBOARD ═══ -->
+    <div class="page active" id="page-dashboard">
+      <div class="section-title">📊 Overview</div>
+
+      <div class="grid-4" id="metricCards">
+        <div class="card" id="card-cpu">
+          <div class="card-label">CPU Usage</div>
+          <div class="card-value" id="val-cpu">--</div>
+          <div class="card-sub" id="sub-cpu">Loading...</div>
+          <div class="progress-wrap"><div class="progress-track"><div class="progress-fill" id="bar-cpu" style="width:0%"></div></div></div>
+        </div>
+        <div class="card" id="card-ram">
+          <div class="card-label">Memory</div>
+          <div class="card-value" id="val-ram">--</div>
+          <div class="card-sub" id="sub-ram">Loading...</div>
+          <div class="progress-wrap"><div class="progress-track"><div class="progress-fill" id="bar-ram" style="width:0%"></div></div></div>
+        </div>
+        <div class="card" id="card-disk">
+          <div class="card-label">Primary Disk</div>
+          <div class="card-value" id="val-disk">--</div>
+          <div class="card-sub" id="sub-disk">Loading...</div>
+          <div class="progress-wrap"><div class="progress-track"><div class="progress-fill" id="bar-disk" style="width:0%"></div></div></div>
+        </div>
+        <div class="card" id="card-files">
+          <div class="card-label">Files Tracked</div>
+          <div class="card-value green" id="val-files">0</div>
+          <div class="card-sub" id="sub-files">Since session start</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="chart-wrap">
+          <div class="chart-title">CPU History (60s)</div>
+          <canvas id="cpuChart" width="100%" height="70"></canvas>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-title">Memory History (60s)</div>
+          <canvas id="ramChart" width="100%" height="70"></canvas>
+        </div>
+      </div>
+
+      <!-- Top Disk Consumer Summary -->
+      <div class="table-wrap">
+        <div class="table-header">
+          <div class="table-title">🔴 Top Disk-Consuming Processes</div>
+          <button class="btn" onclick="showPage('processes', document.querySelector('[onclick*=processes]'))">View All →</button>
+        </div>
+        <table id="topProcsTable">
+          <thead><tr>
+            <th>#</th><th>Process</th><th>PID</th><th>Open Files</th><th>Disk Footprint</th><th>Usage</th>
+          </tr></thead>
+          <tbody id="topProcsTbody"></tbody>
+        </table>
+      </div>
+
+      <!-- Recent File Activity -->
+      <div class="feed-wrap">
+        <div class="feed-header">
+          <div class="table-title">📡 Live File Activity Feed</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span style="font-size:10px;color:var(--muted)" id="feedCount">0 events</span>
+            <button class="btn" onclick="clearFeed()">Clear</button>
+          </div>
+        </div>
+        <div class="feed-body" id="feedBody"></div>
+      </div>
+    </div>
+
+    <!-- ═══ DISK PARTITIONS ═══ -->
+    <div class="page" id="page-disks">
+      <div class="section-title">💾 Disk Partitions</div>
+      <div id="diskCards"></div>
+    </div>
+
+    <!-- ═══ FILE ACTIVITY ═══ -->
+    <div class="page" id="page-files">
+      <div class="section-title">📁 File Activity Log</div>
+      <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+        <button class="btn" onclick="filterFiles('all')"   id="flt-all">All</button>
+        <button class="btn" onclick="filterFiles('CREATED')"  id="flt-created">Created</button>
+        <button class="btn" onclick="filterFiles('MODIFIED')" id="flt-modified">Modified</button>
+        <button class="btn" onclick="filterFiles('MOVED')"    id="flt-moved">Moved</button>
+        <input id="fileSearch" placeholder="Filter paths..." style="
+          margin-left:auto; background:var(--bg3); border:1px solid var(--border2);
+          color:var(--text); padding:5px 12px; border-radius:6px; font-size:12px;
+          font-family:inherit; outline:none;" oninput="renderFilesPage()"/>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Time</th><th>Event</th><th>Size</th><th>Process</th><th>Full Path</th></tr></thead>
+          <tbody id="filesTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ LARGE FOLDERS ═══ -->
+    <div class="page" id="page-largeFolders">
+      <div class="section-title">📦 Large Folders</div>
+      <div style="margin-bottom:14px;display:flex;align-items:center;gap:12px">
+        <span style="font-size:11px;color:var(--muted)">Threshold:</span>
+        <select id="folderThreshold" onchange="renderLargeFolders()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text);padding:4px 8px;border-radius:6px;font-size:12px">
+          <option value="500">500 MB</option>
+          <option value="1000" selected>1 GB</option>
+          <option value="5000">5 GB</option>
+          <option value="10000">10 GB</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Folder</th><th>Size</th><th>% of Disk</th><th>Bar</th></tr></thead>
+          <tbody id="largeFoldersTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ PROCESS DISK USAGE ═══ -->
+    <div class="page" id="page-processes">
+      <div class="section-title">⚙️ Process Disk Footprint</div>
+      <div class="grid-2" style="margin-bottom:4px">
+        <div style="font-size:11px;color:var(--muted);padding:8px 0">
+          Measures the total on-disk size of all files each process currently has open.
+          Processes at the top are actively holding large files open — key culprits for high disk usage.
+        </div>
+        <div></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Process</th><th>PID</th><th>User</th><th>Open Files</th><th>Disk Footprint</th><th>Bar</th><th>Largest File Open</th></tr></thead>
+          <tbody id="procsTbody"></tbody>
+        </table>
+      </div>
+      <div class="section-title" style="margin-top:8px">🔎 New-File Attribution</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:12px">Which process created or modified recently tracked files?</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Process</th><th>Files Written</th><th>Bytes Written</th><th>Sample Path</th></tr></thead>
+          <tbody id="attrTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ I/O USAGE ═══ -->
+    <div class="page" id="page-ioUsage">
+      <div class="section-title">📝 Cumulative Disk Writes</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:14px">
+        Lifetime I/O counters per process. "Written" = total bytes flushed to disk since process start.
+        High write counts indicate log writers, databases, compilers, or media applications.
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Process</th><th>PID</th><th>Read Total</th><th>Written Total</th><th>Rate/tick</th><th>Write Bar</th></tr></thead>
+          <tbody id="ioTbody"></tbody>
+        </table>
+      </div>
+      <div class="section-title" style="margin-top:8px">📦 Executables by Binary Size</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Binary</th><th>User</th><th>Instances</th><th>Exe Size</th><th>Path</th></tr></thead>
+          <tbody id="exeTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ HEALTH ═══ -->
+    <div class="page" id="page-health">
+      <div class="section-title">🧠 System Health</div>
+      <div class="grid-4" id="healthCards"></div>
+      <div class="section-title">Top Processes by Memory</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Process</th><th>PID</th><th>User</th><th>CPU %</th><th>RAM</th><th>Status</th></tr></thead>
+          <tbody id="healthProcsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ TRENDS ═══ -->
+    <div class="page" id="page-trends">
+      <div class="section-title">📈 Disk Usage Trends</div>
+      <div class="chart-wrap" style="margin-bottom:16px">
+        <div class="chart-title">Disk Usage Over Time</div>
+        <canvas id="diskTrendChart" height="120"></canvas>
+      </div>
+      <div class="table-wrap">
+        <div class="table-header"><div class="table-title">Growth Summary</div></div>
+        <table><thead><tr><th>Mount</th><th>Start</th><th>Current</th><th>Delta</th><th>Trend</th></tr></thead>
+        <tbody id="growthTbody"></tbody></table>
+      </div>
+      <div class="table-wrap">
+        <div class="table-header"><div class="table-title">⚡ Spike Log</div></div>
+        <table><thead><tr><th>Time</th><th>Mount</th><th>Growth</th><th>Before</th><th>After</th></tr></thead>
+        <tbody id="spikeTbody"></tbody>
+      </div>
+    </div>
+
+    <!-- ═══ CLEANUP ═══ -->
+    <div class="page" id="page-cleanup">
+      <div class="section-title">🧹 Safe Cleanup</div>
+      <div style="font-size:11px;color:var(--muted);margin-bottom:16px">
+        Select categories to clean. Enable dry-run to preview freed space before actual deletion.
+        Only safe temp/cache locations are included — system files are never touched.
+      </div>
+      <div class="cleanup-grid" id="cleanupGrid"></div>
+      <div class="cleanup-actions">
+        <div class="dry-run-toggle" onclick="toggleDryRun()">
+          <div class="toggle-switch on" id="dryRunSwitch"></div>
+          <span id="dryRunLabel">Dry Run (preview only)</span>
+        </div>
+        <button class="btn primary" onclick="runCleanup()">Run Cleanup</button>
+        <button class="btn" onclick="selectAllCleanup()">Select All</button>
+        <button class="btn" onclick="clearCleanupSelection()">Clear</button>
+      </div>
+      <div class="cleanup-result" id="cleanupResult"></div>
+    </div>
+
+    <!-- ═══ ALERTS ═══ -->
+    <div class="page" id="page-alerts">
+      <div class="section-title">🔔 Alerts &amp; Events</div>
+      <div class="table-wrap" style="max-height:600px;overflow-y:auto">
+        <div id="alertsList"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════
+const state = {
+  cpu: 0, ram: 0, swap: 0,
+  cpuHistory: new Array(60).fill(0),
+  ramHistory: new Array(60).fill(0),
+  diskHistory: [],
+  partitions: [],
+  files: [],
+  fileFilter: 'all',
+  processes: [],
+  ioData: [],
+  exeData: [],
+  attrData: [],
+  largeFolders: [],
+  alerts: [],
+  spikes: [],
+  growthStart: {},
+  tick: 0,
+  fileCount: 0,
+  dryRun: true,
+  cleanupSelected: new Set(),
+};
+
+const cleanupCategories = [
+  { name: 'Windows Temp',   path: 'C:\\Windows\\Temp',                      size: 0 },
+  { name: 'User Temp',      path: '%TEMP% / %TMP%',                          size: 0 },
+  { name: 'Prefetch',       path: 'C:\\Windows\\Prefetch',                   size: 0 },
+  { name: 'Win Update Cache', path: 'C:\\Windows\\SoftwareDistribution\\Download', size: 0 },
+  { name: 'Linux /tmp',     path: '/tmp',                                    size: 0 },
+  { name: 'Linux /var/tmp', path: '/var/tmp',                                size: 0 },
+  { name: 'apt Cache',      path: '/var/cache/apt/archives',                 size: 0 },
+  { name: 'macOS ~/Library/Caches', path: '~/Library/Caches',              size: 0 },
+  { name: 'Browser Cache',  path: '~/.cache / AppData\\Local',              size: 0 },
+];
+
+const processNames = [
+  'chrome','node','python','java','mysqld','nginx','docker','code','slack',
+  'zoom','spotify','steam','dropbox','OneDrive','teams','vlc','obs','git',
+  'webpack','rust-analyzer','cargo','gcc','make','bash','sshd','postgres'
+];
+const pathParts = [
+  '/home/user/Downloads/', '/var/log/', '/tmp/', 'C:\\Users\\User\\AppData\\Local\\',
+  '/opt/apps/', '/usr/lib/', 'C:\\Windows\\Temp\\', '/home/user/.cache/',
+  '~/Documents/', '/var/cache/', 'C:\\ProgramData\\'
+];
+const fileNames = [
+  'session.log','cache.db','update_pkg.tmp','npm-debug.log','core.dump',
+  'chrome_cache_001','output.mp4.part','debug.log','node_modules.tar',
+  'snapshot.img','swap.tmp','build_artifact.o','webpack_bundle.js.map'
+];
+
+function randBetween(a, b) { return Math.floor(Math.random() * (b - a + 1)) + a; }
+function pickRand(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+// ═══════════════════════════════════════════════════════════
+//  GENERATE SIMULATED DATA
+// ═══════════════════════════════════════════════════════════
+function generatePartitions() {
+  return [
+    { device: '/dev/sda1', mount: '/', fstype: 'ext4',   total: 512*1024**3, used: 387*1024**3, pct: 75.6 },
+    { device: '/dev/sda2', mount: '/home', fstype: 'ext4', total: 1024*1024**3, used: 234*1024**3, pct: 22.9 },
+    { device: '/dev/nvme0n1p3', mount: '/var', fstype: 'ext4', total: 128*1024**3, used: 116*1024**3, pct: 90.6 },
+    { device: 'C:\\', mount: 'C:\\', fstype: 'NTFS', total: 500*1024**3, used: 431*1024**3, pct: 86.2 },
+    { device: 'D:\\', mount: 'D:\\', fstype: 'NTFS', total: 1024*1024**3, used: 312*1024**3, pct: 30.5 },
+  ];
+}
+
+function generateProcesses() {
+  const procs = [];
+  const maxBytes = 8 * 1024**3;
+  for (let i = 0; i < 15; i++) {
+    const name = processNames[i % processNames.length];
+    const bytes = Math.floor(maxBytes * Math.random() * (1 - i/20));
+    const files = randBetween(5, 400);
+    procs.push({
+      pid: 1000 + randBetween(1, 60000),
+      name, bytes, files,
+      user: pickRand(['root','user','www-data','postgres']),
+      topFile: pickRand(pathParts) + pickRand(fileNames),
+    });
+  }
+  return procs.sort((a, b) => b.bytes - a.bytes);
+}
+
+function generateIOData() {
+  const data = [];
+  for (let i = 0; i < 15; i++) {
+    const name = processNames[i % processNames.length];
+    const write = Math.floor(50 * 1024**3 * Math.random() * (1 - i/18));
+    const read  = Math.floor(write * (0.5 + Math.random()));
+    data.push({
+      pid: 1000 + randBetween(1, 60000),
+      name, write, read,
+      total: write + read,
+      rate: Math.floor(write * 0.001 * Math.random()),
+      user: pickRand(['root','user','www-data']),
+    });
+  }
+  return data.sort((a, b) => b.write - a.write);
+}
+
+function generateExeData() {
+  const exes = [
+    { name:'chrome', size:220*1024**2, path:'/usr/bin/google-chrome', pids:4 },
+    { name:'node',   size:80*1024**2,  path:'/usr/bin/node',          pids:8 },
+    { name:'java',   size:340*1024**2, path:'/usr/lib/jvm/java-17/bin/java', pids:2 },
+    { name:'python', size:45*1024**2,  path:'/usr/bin/python3',       pids:5 },
+    { name:'mysqld', size:190*1024**2, path:'/usr/sbin/mysqld',       pids:1 },
+    { name:'docker', size:95*1024**2,  path:'/usr/bin/dockerd',       pids:1 },
+    { name:'nginx',  size:12*1024**2,  path:'/usr/sbin/nginx',        pids:3 },
+    { name:'postgres',size:155*1024**2,path:'/usr/bin/postgres',      pids:6 },
+    { name:'code',   size:280*1024**2, path:'/usr/share/code/code',   pids:2 },
+    { name:'slack',  size:185*1024**2, path:'/usr/lib/slack/slack',   pids:1 },
+  ];
+  return exes.sort((a,b) => b.size - a.size);
+}
+
+function generateLargeFolders() {
+  return [
+    { path: '/home/user/.local/share/containers', size: 45.2 * 1024**3 },
+    { path: 'C:\\Program Files\\Steam\\steamapps', size: 38.7 * 1024**3 },
+    { path: '/var/lib/docker/overlay2',  size: 31.4 * 1024**3 },
+    { path: '/home/user/Downloads',      size: 22.1 * 1024**3 },
+    { path: 'C:\\Users\\User\\AppData\\Local\\Google\\Chrome', size: 18.9 * 1024**3 },
+    { path: '/home/user/Videos',         size: 15.3 * 1024**3 },
+    { path: '/var/log',                  size: 12.7 * 1024**3 },
+    { path: 'C:\\Windows\\SoftwareDistribution', size: 10.2 * 1024**3 },
+    { path: '/home/user/.cache',         size: 8.4 * 1024**3 },
+    { path: '/opt/android-sdk',          size: 7.9 * 1024**3 },
+    { path: 'C:\\Windows\\Temp',         size: 6.3 * 1024**3 },
+    { path: '/home/user/projects/node_modules', size: 5.1 * 1024**3 },
+    { path: '/var/cache/apt',            size: 4.7 * 1024**3 },
+    { path: '/usr/lib/jvm',              size: 3.2 * 1024**3 },
+    { path: '/home/user/.npm',           size: 2.8 * 1024**3 },
+  ];
+}
+
+function generateAttrData() {
+  return [
+    { process: 'chrome (PID 2341)', files: 87, bytes: 1.4*1024**3, paths: ['/home/user/.cache/google-chrome/'] },
+    { process: 'node (PID 8812)',   files: 54, bytes: 820*1024**2, paths: ['/tmp/npm-cache/'] },
+    { process: 'docker (PID 1122)', files: 31, bytes: 650*1024**2, paths: ['/var/lib/docker/overlay2/'] },
+    { process: 'mysqld (PID 4433)', files: 12, bytes: 340*1024**2, paths: ['/var/lib/mysql/'] },
+    { process: 'python (PID 7789)', files: 8,  bytes: 120*1024**2, paths: ['/tmp/python-cache/'] },
+    { process: '⟨unattributed⟩',   files: 23, bytes: 89*1024**2,  paths: [] },
+  ];
+}
+
+function generateFileEvent() {
+  const types = ['CREATED','CREATED','MODIFIED','MODIFIED','MOVED','DELETED'];
+  const type = pickRand(types);
+  const path = pickRand(pathParts) + pickRand(fileNames);
+  const proc = pickRand(processNames);
+  const size = randBetween(1024, 800 * 1024 * 1024);
+  const now  = new Date();
+  return { time: now.toTimeString().slice(0,8), type, path, proc, size, ts: Date.now() };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FORMATTING
+// ═══════════════════════════════════════════════════════════
+function fmtSize(n) {
+  if (n >= 1024**4) return (n/1024**4).toFixed(2) + ' TB';
+  if (n >= 1024**3) return (n/1024**3).toFixed(2) + ' GB';
+  if (n >= 1024**2) return (n/1024**2).toFixed(1) + ' MB';
+  if (n >= 1024)    return (n/1024).toFixed(1) + ' KB';
+  return n + ' B';
+}
+
+function pctColor(p) {
+  if (p >= 90) return 'danger';
+  if (p >= 75) return 'warn';
+  return '';
+}
+
+function barColor(p) {
+  if (p >= 90) return 'danger';
+  if (p >= 75) return 'warn';
+  if (p >= 40) return 'accent';
+  return 'green';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CANVAS CHARTS
+// ═══════════════════════════════════════════════════════════
+function drawSparkline(canvasId, data, color, fillColor) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth; const H = canvas.height;
+  canvas.width = W;
+  ctx.clearRect(0, 0, W, H);
+
+  if (!data.length) return;
+  const max = Math.max(...data, 1);
+  const pts = data.map((v,i) => [i / (data.length-1) * W, H - (v/max)*(H-8) - 4]);
+
+  // Fill
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], H);
+  pts.forEach(p => ctx.lineTo(p[0], p[1]));
+  ctx.lineTo(pts[pts.length-1][0], H);
+  ctx.closePath();
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, fillColor + '55');
+  g.addColorStop(1, fillColor + '00');
+  ctx.fillStyle = g;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  pts.forEach((p,i) => i ? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1]));
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 4;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Current value dot
+  const last = pts[pts.length-1];
+  ctx.beginPath();
+  ctx.arc(last[0], last[1], 3, 0, Math.PI*2);
+  ctx.fillStyle = color;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 8;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function drawDiskTrend() {
+  const canvas = document.getElementById('diskTrendChart');
+  if (!canvas || !state.diskHistory.length) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth; const H = canvas.height;
+  canvas.width = W;
+  ctx.clearRect(0, 0, W, H);
+
+  const colors = ['#00d4ff','#ff6b35','#a8ff3e','#ffcc00','#ff3366'];
+  const mounts = Object.keys(state.diskHistory[0] || {});
+
+  mounts.forEach((mount, mi) => {
+    const data = state.diskHistory.map(h => h[mount] || 0);
+    const max  = Math.max(...data, 1);
+    const color = colors[mi % colors.length];
+    const pts   = data.map((v,i) => [i / (data.length-1||1) * W, H - (v/100)*(H-10) - 5]);
+
+    ctx.beginPath();
+    pts.forEach((p,i) => i ? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1]));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 4;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Label
+    if (pts.length) {
+      const last = pts[pts.length-1];
+      ctx.fillStyle = color;
+      ctx.font = '9px JetBrains Mono';
+      ctx.fillText(mount, Math.max(0, last[0]-40), Math.max(12, last[1]-4));
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RENDER FUNCTIONS
+// ═══════════════════════════════════════════════════════════
+function renderMetricCard(id, val, sub, pct, cls='') {
+  document.getElementById('val-'+id).textContent = val;
+  document.getElementById('val-'+id).className = 'card-value ' + cls;
+  if (document.getElementById('sub-'+id)) document.getElementById('sub-'+id).textContent = sub;
+  const bar = document.getElementById('bar-'+id);
+  if (bar) {
+    bar.style.width = pct + '%';
+    bar.className = 'progress-fill ' + (pct>=90?'danger':pct>=75?'warn':'');
+  }
+  const card = document.getElementById('card-'+id);
+  if (card) {
+    card.className = 'card ' + (pct>=90?'danger':pct>=75?'warn':'');
+  }
+}
+
+function renderDashboard() {
+  const cpu = state.cpu;
+  const ram = state.ram;
+  const disk = state.partitions[0];
+
+  renderMetricCard('cpu', cpu.toFixed(1)+'%', `${state.cpuHistory.slice(-5).map(v=>v.toFixed(0)+'%').join(' → ')}`, cpu, pctColor(cpu));
+  renderMetricCard('ram', ram.toFixed(1)+'%', `${fmtSize(state.ramUsed||0)} of ${fmtSize(state.ramTotal||0)}`, ram, pctColor(ram));
+  if (disk) renderMetricCard('disk', disk.pct.toFixed(1)+'%', `${fmtSize(disk.used)} / ${fmtSize(disk.total)} on ${disk.mount}`, disk.pct, pctColor(disk.pct));
+  document.getElementById('val-files').textContent = state.fileCount;
+
+  drawSparkline('cpuChart', state.cpuHistory, '#00d4ff', '#00d4ff');
+  drawSparkline('ramChart', state.ramHistory, '#ff6b35', '#ff6b35');
+
+  // Top procs table
+  const tbody = document.getElementById('topProcsTbody');
+  tbody.innerHTML = '';
+  const maxBytes = state.processes[0]?.bytes || 1;
+  state.processes.slice(0,8).forEach((p, i) => {
+    const pct = (p.bytes / maxBytes * 100).toFixed(0);
+    const bc = barColor(pct);
+    tbody.innerHTML += `<tr>
+      <td class="mono" style="color:var(--muted)">${i+1}</td>
+      <td><span style="color:var(--accent)">${p.name}</span></td>
+      <td class="mono" style="color:var(--muted)">${p.pid}</td>
+      <td class="mono">${p.files}</td>
+      <td class="mono">${fmtSize(p.bytes)}</td>
+      <td><div class="proc-bar-row">
+        <div class="proc-bar-bg"><div class="proc-bar-fill" style="width:${pct}%;background:var(--${bc=='accent'?'accent':bc})"></div></div>
+        <span class="mono" style="color:var(--${bc=='accent'?'accent':bc});font-size:10px">${pct}%</span>
+      </div></td>
+    </tr>`;
+  });
+}
+
+function renderFeed() {
+  const body = document.getElementById('feedBody');
+  body.innerHTML = '';
+  state.files.slice(0, 30).forEach(f => {
+    const dir  = f.path.substring(0, f.path.lastIndexOf('/') + 1) || f.path.substring(0, f.path.lastIndexOf('\\') + 1);
+    const name = f.path.slice(dir.length);
+    body.innerHTML += `<div class="feed-item">
+      <span class="feed-time">${f.time}</span>
+      <span class="tag ${f.type.toLowerCase()}">${f.type}</span>
+      <div class="feed-path" style="flex:1"><span class="dir">${dir}</span>${name}</div>
+      <span class="feed-size">${fmtSize(f.size)}</span>
+      <span style="font-size:10px;color:var(--muted);white-space:nowrap">${f.proc}</span>
+    </div>`;
+  });
+  document.getElementById('feedCount').textContent = state.fileCount + ' events';
+}
+
+function renderDisksPage() {
+  const wrap = document.getElementById('diskCards');
+  wrap.innerHTML = '';
+  state.partitions.forEach(p => {
+    const pct = p.pct;
+    const cls = pct >= 90 ? 'var(--danger)' : pct >= 75 ? 'var(--warn)' : 'var(--accent2)';
+    wrap.innerHTML += `<div class="disk-gauge-wrap">
+      <div class="disk-gauge-header">
+        <div>
+          <div class="disk-name">${p.device}</div>
+          <div class="disk-mount">${p.mount} — ${p.fstype}</div>
+        </div>
+        <div class="disk-pct" style="color:${cls}">${pct.toFixed(1)}%</div>
+      </div>
+      <div class="disk-segments">
+        <div class="seg-used" style="flex:${pct}"></div>
+        <div class="seg-free" style="flex:${100-pct}"></div>
+      </div>
+      <div class="disk-stats">
+        <div class="disk-stat">Used: <span>${fmtSize(p.used)}</span></div>
+        <div class="disk-stat">Free: <span>${fmtSize(p.total-p.used)}</span></div>
+        <div class="disk-stat">Total: <span>${fmtSize(p.total)}</span></div>
+      </div>
+    </div>`;
+  });
+}
+
+function renderFilesPage() {
+  const filter = state.fileFilter;
+  const search = (document.getElementById('fileSearch')?.value || '').toLowerCase();
+  const tbody = document.getElementById('filesTableBody');
+  const items = state.files.filter(f =>
+    (filter === 'all' || f.type === filter) &&
+    (!search || f.path.toLowerCase().includes(search))
+  );
+  tbody.innerHTML = items.slice(0, 100).map(f => `<tr>
+    <td class="mono" style="color:var(--muted)">${f.time}</td>
+    <td><span class="tag ${f.type.toLowerCase()}">${f.type}</span></td>
+    <td class="mono">${fmtSize(f.size)}</td>
+    <td style="color:var(--accent)">${f.proc}</td>
+    <td class="mono" style="font-size:10px;color:var(--muted)">${f.path}</td>
+  </tr>`).join('');
+}
+
+function filterFiles(type) {
+  state.fileFilter = type;
+  ['all','CREATED','MODIFIED','MOVED'].forEach(t => {
+    const btn = document.getElementById('flt-' + (t==='all'?'all':t.toLowerCase()));
+    if (btn) btn.style.borderColor = t === type ? 'var(--accent)' : '';
+  });
+  renderFilesPage();
+}
+
+function renderLargeFolders() {
+  const thresh = parseInt(document.getElementById('folderThreshold')?.value || 1000) * 1024**2;
+  const tbody = document.getElementById('largeFoldersTbody');
+  const diskTotal = state.partitions[0]?.total || 512*1024**3;
+  const filtered = state.largeFolders.filter(f => f.size >= thresh);
+  tbody.innerHTML = filtered.map((f, i) => {
+    const pct = (f.size / diskTotal * 100);
+    return `<tr>
+      <td class="mono" style="color:var(--muted)">${i+1}</td>
+      <td class="mono" style="font-size:11px">${f.path}</td>
+      <td class="mono" style="color:var(--warn)">${fmtSize(f.size)}</td>
+      <td class="mono" style="color:var(--muted)">${pct.toFixed(2)}%</td>
+      <td><div class="mini-bar-wrap">
+        <div class="mini-bar ${barColor(pct)}" style="width:${Math.min(pct*2, 120)}px"></div>
+        <span class="mono" style="font-size:10px">${pct.toFixed(1)}%</span>
+      </div></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderProcessesPage() {
+  const tbody = document.getElementById('procsTbody');
+  const max = state.processes[0]?.bytes || 1;
+  tbody.innerHTML = state.processes.map((p, i) => {
+    const pct = p.bytes / max * 100;
+    const bc = barColor(pct);
+    const tf = p.topFile.length > 45 ? '…' + p.topFile.slice(-43) : p.topFile;
+    return `<tr>
+      <td class="mono" style="color:var(--muted)">${i+1}</td>
+      <td style="color:var(--accent);font-weight:600">${p.name}</td>
+      <td class="mono" style="color:var(--muted)">${p.pid}</td>
+      <td style="color:var(--muted)">${p.user}</td>
+      <td class="mono">${p.files}</td>
+      <td class="mono" style="color:var(--warn)">${fmtSize(p.bytes)}</td>
+      <td><div class="mini-bar-wrap" style="min-width:100px">
+        <div class="mini-bar ${bc}" style="width:${pct.toFixed(0)}px;max-width:120px"></div>
+        <span class="mono" style="font-size:10px">${pct.toFixed(0)}%</span>
+      </div></td>
+      <td class="mono" style="font-size:10px;color:var(--muted)">${tf}</td>
+    </tr>`;
+  }).join('');
+
+  const attrTbody = document.getElementById('attrTbody');
+  attrTbody.innerHTML = state.attrData.map(a => {
+    const sample = a.paths[0] ? (a.paths[0].length > 45 ? '…' + a.paths[0].slice(-43) : a.paths[0]) : '—';
+    return `<tr>
+      <td style="color:var(--accent)">${a.process}</td>
+      <td class="mono">${a.files}</td>
+      <td class="mono" style="color:var(--warn)">${fmtSize(a.bytes)}</td>
+      <td class="mono" style="font-size:10px;color:var(--muted)">${sample}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderIOPage() {
+  const ioTbody = document.getElementById('ioTbody');
+  const maxW = state.ioData[0]?.write || 1;
+  ioTbody.innerHTML = state.ioData.map((p, i) => {
+    const pct = p.write / maxW * 100;
+    const bc = barColor(pct);
+    return `<tr>
+      <td class="mono" style="color:var(--muted)">${i+1}</td>
+      <td style="color:var(--accent)">${p.name}</td>
+      <td class="mono" style="color:var(--muted)">${p.pid}</td>
+      <td class="mono" style="color:var(--accent)">${fmtSize(p.read)}</td>
+      <td class="mono" style="color:var(--danger)">${fmtSize(p.write)}</td>
+      <td class="mono" style="color:var(--muted)">${fmtSize(p.rate)}/s</td>
+      <td><div class="mini-bar-wrap" style="min-width:100px">
+        <div class="mini-bar ${bc}" style="width:${pct.toFixed(0)}px;max-width:120px"></div>
+        <span class="mono" style="font-size:10px">${pct.toFixed(0)}%</span>
+      </div></td>
+    </tr>`;
+  }).join('');
+
+  const exeTbody = document.getElementById('exeTbody');
+  const maxE = state.exeData[0]?.size || 1;
+  exeTbody.innerHTML = state.exeData.map((e, i) => `<tr>
+    <td class="mono" style="color:var(--muted)">${i+1}</td>
+    <td style="color:var(--accent)">${e.name}</td>
+    <td style="color:var(--muted)">user</td>
+    <td class="mono">${e.pids}</td>
+    <td class="mono" style="color:var(--warn)">${fmtSize(e.size)}</td>
+    <td class="mono" style="font-size:10px;color:var(--muted)">${e.path}</td>
+  </tr>`).join('');
+}
+
+function renderHealthPage() {
+  const cpu = state.cpu;
+  const ram = state.ram;
+  const wrap = document.getElementById('healthCards');
+  wrap.innerHTML = `
+    <div class="card ${pctColor(cpu)}">
+      <div class="card-label">CPU</div>
+      <div class="card-value ${pctColor(cpu)}">${cpu.toFixed(1)}%</div>
+      <div class="card-sub">${randBetween(4,32)} cores</div>
+      <div class="progress-wrap"><div class="progress-track"><div class="progress-fill ${pctColor(cpu)}" style="width:${cpu}%"></div></div></div>
+    </div>
+    <div class="card ${pctColor(ram)}">
+      <div class="card-label">Memory (RAM)</div>
+      <div class="card-value ${pctColor(ram)}">${ram.toFixed(1)}%</div>
+      <div class="card-sub">${fmtSize(state.ramUsed||0)} / ${fmtSize(state.ramTotal||0)}</div>
+      <div class="progress-wrap"><div class="progress-track"><div class="progress-fill ${pctColor(ram)}" style="width:${ram}%"></div></div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Swap</div>
+      <div class="card-value">${state.swap.toFixed(1)}%</div>
+      <div class="card-sub">${fmtSize((state.swap/100)*8*1024**3)} / ${fmtSize(8*1024**3)}</div>
+      <div class="progress-wrap"><div class="progress-track"><div class="progress-fill" style="width:${state.swap}%"></div></div></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Temperature</div>
+      <div class="card-value ${state.temp > 80 ? 'danger' : state.temp > 65 ? 'warn' : 'green'}">${state.temp||42}°C</div>
+      <div class="card-sub">CPU core max</div>
+    </div>`;
+
+  const tbody = document.getElementById('healthProcsTbody');
+  const procs = [...state.processes].sort((a,b) => b.bytes - a.bytes);
+  tbody.innerHTML = procs.slice(0,12).map((p, i) => {
+    const cpu = (Math.random() * 25).toFixed(1);
+    const mem = fmtSize(p.bytes * 0.1 * Math.random());
+    const status = ['sleeping','running','idle'][Math.floor(Math.random()*3)];
+    const sc = { running:'var(--accent3)', sleeping:'var(--muted)', idle:'var(--border2)' }[status];
+    return `<tr>
+      <td class="mono" style="color:var(--muted)">${i+1}</td>
+      <td style="color:var(--accent)">${p.name}</td>
+      <td class="mono" style="color:var(--muted)">${p.pid}</td>
+      <td style="color:var(--muted)">${p.user}</td>
+      <td class="mono" style="color:${cpu>10?'var(--warn)':'var(--text)'}">${cpu}%</td>
+      <td class="mono">${mem}</td>
+      <td><span style="color:${sc};font-size:10px">${status}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function renderTrendsPage() {
+  drawDiskTrend();
+
+  const tbody = document.getElementById('growthTbody');
+  tbody.innerHTML = state.partitions.map(p => {
+    const startUsed = state.growthStart[p.mount] || p.used;
+    const delta = p.used - startUsed;
+    const sign = delta >= 0 ? '+' : '';
+    const color = delta > 0 ? 'var(--danger)' : 'var(--accent3)';
+    return `<tr>
+      <td class="mono">${p.mount}</td>
+      <td class="mono" style="color:var(--muted)">${fmtSize(startUsed)}</td>
+      <td class="mono">${fmtSize(p.used)}</td>
+      <td class="mono" style="color:${color}">${sign}${fmtSize(Math.abs(delta))}</td>
+      <td><span style="font-size:16px">${delta > 500*1024**2 ? '📈' : '📉'}</span></td>
+    </tr>`;
+  }).join('');
+
+  const spikeTbody = document.getElementById('spikeTbody');
+  spikeTbody.innerHTML = state.spikes.slice(0, 20).map(s => `<tr>
+    <td class="mono" style="color:var(--muted)">${s.time}</td>
+    <td class="mono">${s.mount}</td>
+    <td class="mono" style="color:var(--danger)">+${s.growth.toFixed(1)}%</td>
+    <td class="mono">${fmtSize(s.before)}</td>
+    <td class="mono">${fmtSize(s.after)}</td>
+  </tr>`).join('');
+  if (!state.spikes.length) spikeTbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:20px">No spikes detected yet</td></tr>`;
+}
+
+function renderCleanupPage() {
+  const grid = document.getElementById('cleanupGrid');
+  grid.innerHTML = cleanupCategories.map((c, i) => {
+    const sz = c.size || randBetween(10, 8000) * 1024**2;
+    cleanupCategories[i].size = sz;
+    const sel = state.cleanupSelected.has(i) ? 'selected' : '';
+    return `<div class="cleanup-card ${sel}" onclick="toggleCleanup(${i})">
+      <span class="cc-check">✓</span>
+      <div class="cc-name">${c.name}</div>
+      <div class="cc-size">${fmtSize(sz)}</div>
+      <div class="cc-path">${c.path}</div>
+    </div>`;
+  });
+}
+
+function renderAlertsPage() {
+  const list = document.getElementById('alertsList');
+  if (!state.alerts.length) {
+    list.innerHTML = '<div style="padding:40px;text-align:center;color:var(--muted)">No alerts recorded</div>';
+    return;
+  }
+  list.innerHTML = state.alerts.map(a => `<div class="alert-item ${a.level}">
+    <div class="al-icon">${a.level==='critical'?'🔴':a.level==='warning'?'⚠️':'ℹ️'}</div>
+    <div class="al-body">
+      <div class="al-title">${a.title}</div>
+      <div class="al-detail">${a.detail}</div>
+    </div>
+    <div class="al-time">${a.time}</div>
+  </div>`).join('');
+  document.getElementById('alertCount').textContent = state.alerts.filter(a=>a.level==='critical').length || state.alerts.length;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SIMULATION TICK
+// ═══════════════════════════════════════════════════════════
+function tick() {
+  state.tick++;
+
+  // CPU / RAM drift
+  state.cpu = Math.max(2, Math.min(98, state.cpu + (Math.random()-0.48)*8));
+  state.ram = Math.max(10, Math.min(95, state.ram + (Math.random()-0.49)*3));
+  state.swap = Math.max(0, Math.min(80, state.swap + (Math.random()-0.5)*2));
+  state.temp = Math.max(35, Math.min(95, (state.temp||42) + (Math.random()-0.5)*3));
+  state.ramUsed  = state.ram/100 * (state.ramTotal||16*1024**3);
+
+  state.cpuHistory.push(state.cpu);  state.cpuHistory.shift();
+  state.ramHistory.push(state.ram);  state.ramHistory.shift();
+
+  // Disk drift
+  state.partitions.forEach(p => {
+    const drift = randBetween(-5, 15) * 1024**2; // -5MB to +15MB
+    p.used = Math.max(0, Math.min(p.total, p.used + drift));
+    p.pct  = p.used / p.total * 100;
+  });
+
+  // Disk trend history (every 5 ticks)
+  if (state.tick % 5 === 0) {
+    const snap = {};
+    state.partitions.forEach(p => { snap[p.mount] = p.pct; });
+    state.diskHistory.push(snap);
+    if (state.diskHistory.length > 60) state.diskHistory.shift();
+  }
+
+  // File events (2-5 per tick)
+  const evtCount = randBetween(2, 5);
+  for (let i = 0; i < evtCount; i++) {
+    state.files.unshift(generateFileEvent());
+    state.fileCount++;
+  }
+  if (state.files.length > 500) state.files = state.files.slice(0, 500);
+
+  // Process data update (every 3 ticks)
+  if (state.tick % 3 === 0) {
+    state.processes = generateProcesses();
+    state.ioData    = generateIOData();
+  }
+  if (state.tick % 10 === 0) {
+    state.exeData  = generateExeData();
+    state.attrData = generateAttrData();
+  }
+
+  // Spike detection
+  state.partitions.forEach(p => {
+    if (p.pct >= 90) {
+      const existing = state.spikes.find(s => s.mount === p.mount && Date.now() - s.ts < 30000);
+      if (!existing) {
+        const sp = {
+          mount: p.mount, time: new Date().toTimeString().slice(0,8),
+          growth: randBetween(2,15), before: p.used * 0.97, after: p.used,
+          ts: Date.now()
+        };
+        state.spikes.unshift(sp);
+        if (state.spikes.length > 50) state.spikes.pop();
+      }
+    }
+  });
+
+  // Alert generation
+  state.partitions.forEach(p => {
+    if (p.pct >= 90) {
+      const found = state.alerts.find(a => a.mount === p.mount && a.level === 'critical' && Date.now() - a.ts < 60000);
+      if (!found) {
+        state.alerts.unshift({
+          level: 'critical', mount: p.mount, ts: Date.now(),
+          title: `CRITICAL: ${p.mount} at ${p.pct.toFixed(1)}% capacity`,
+          detail: `${fmtSize(p.used)} used of ${fmtSize(p.total)}. Immediate attention required.`,
+          time: new Date().toTimeString().slice(0,8)
+        });
+        document.getElementById('alertBanner').classList.add('show');
+        document.getElementById('alertText').textContent = `CRITICAL: ${p.mount} is ${p.pct.toFixed(1)}% full — ${fmtSize(p.total - p.used)} remaining`;
+        document.getElementById('alertCount').textContent = state.alerts.filter(a=>a.level==='critical').length;
+      }
+    }
+  });
+
+  // Render active page
+  const active = document.querySelector('.page.active')?.id;
+  if (active === 'page-dashboard')     { renderDashboard(); renderFeed(); }
+  if (active === 'page-disks')         renderDisksPage();
+  if (active === 'page-files')         renderFilesPage();
+  if (active === 'page-largeFolders')  renderLargeFolders();
+  if (active === 'page-processes')     renderProcessesPage();
+  if (active === 'page-ioUsage')       renderIOPage();
+  if (active === 'page-health')        renderHealthPage();
+  if (active === 'page-trends')        renderTrendsPage();
+  if (active === 'page-alerts')        renderAlertsPage();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UI CONTROLS
+// ═══════════════════════════════════════════════════════════
+function showPage(id, el) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-'+id)?.classList.add('active');
+  el?.classList.add('active');
+
+  // Trigger immediate render for new page
+  const renders = {
+    disks: renderDisksPage, files: renderFilesPage, largeFolders: renderLargeFolders,
+    processes: renderProcessesPage, ioUsage: renderIOPage, health: renderHealthPage,
+    trends: renderTrendsPage, cleanup: renderCleanupPage, alerts: renderAlertsPage,
+    dashboard: () => { renderDashboard(); renderFeed(); }
+  };
+  renders[id]?.();
+}
+
+function clearFeed() { state.files = []; state.fileCount = 0; renderFeed(); }
+
+function refreshAll() {
+  state.processes = generateProcesses();
+  state.ioData    = generateIOData();
+  state.exeData   = generateExeData();
+  state.attrData  = generateAttrData();
+  tick();
+}
+
+let dryRun = true;
+function toggleDryRun() {
+  dryRun = !dryRun;
+  const sw = document.getElementById('dryRunSwitch');
+  const lbl = document.getElementById('dryRunLabel');
+  sw.className = 'toggle-switch ' + (dryRun ? 'on' : '');
+  lbl.textContent = dryRun ? 'Dry Run (preview only)' : 'Live Mode (will delete!)';
+  if (!dryRun) lbl.style.color = 'var(--danger)';
+  else lbl.style.color = '';
+}
+
+function toggleCleanup(i) {
+  if (state.cleanupSelected.has(i)) state.cleanupSelected.delete(i);
+  else state.cleanupSelected.add(i);
+  renderCleanupPage();
+}
+
+function selectAllCleanup() {
+  cleanupCategories.forEach((_, i) => state.cleanupSelected.add(i));
+  renderCleanupPage();
+}
+
+function clearCleanupSelection() {
+  state.cleanupSelected.clear();
+  renderCleanupPage();
+}
+
+function runCleanup() {
+  if (!state.cleanupSelected.size) {
+    alert('Select at least one category to clean.');
+    return;
+  }
+  const result = document.getElementById('cleanupResult');
+  result.innerHTML = '';
+  let totalFreed = 0;
+  state.cleanupSelected.forEach(i => {
+    const c = cleanupCategories[i];
+    const freed = dryRun ? c.size : Math.floor(c.size * (0.7 + Math.random() * 0.3));
+    totalFreed += freed;
+    const action = dryRun ? 'Would free' : 'Freed';
+    result.innerHTML += `<div class="cleanup-result-line">
+      <span class="path">${c.path}</span> → <span class="freed">${action} ${fmtSize(freed)}</span>
+    </div>`;
+    if (!dryRun) cleanupCategories[i].size = c.size - freed;
+  });
+  result.innerHTML += `<div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+    <span style="color:var(--accent3);font-weight:600">
+      ${dryRun ? 'PREVIEW — Total would be freed:' : '✓ Total freed:'} ${fmtSize(totalFreed)}
+    </span>
+    ${dryRun ? '<span style="color:var(--muted);margin-left:12px">Toggle Live Mode to actually delete</span>' : ''}
+  </div>`;
+  result.classList.add('show');
+  if (!dryRun) {
+    state.cleanupSelected.clear();
+    setTimeout(renderCleanupPage, 500);
+  }
+}
+
+function exportReport() {
+  const report = {
+    generated: new Date().toISOString(),
+    system: { cpu: state.cpu, ram: state.ram, swap: state.swap },
+    partitions: state.partitions,
+    topProcesses: state.processes.slice(0, 10),
+    topIOProcesses: state.ioData.slice(0, 10),
+    largeFolders: state.largeFolders.slice(0, 20),
+    alerts: state.alerts,
+    spikes: state.spikes,
+    recentFiles: state.files.slice(0, 50),
+  };
+  const blob = new Blob([JSON.stringify(report, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `diskguard_report_${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.json`;
+  a.click();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CLOCK
+// ═══════════════════════════════════════════════════════════
+function updateClock() {
+  document.getElementById('clock').textContent = new Date().toTimeString().slice(0, 8);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════
+function init() {
+  state.cpu = randBetween(15, 60);
+  state.ram = randBetween(30, 70);
+  state.swap = randBetween(0, 20);
+  state.temp = randBetween(38, 70);
+  state.ramTotal = 16 * 1024**3;
+  state.ramUsed  = state.ram / 100 * state.ramTotal;
+  state.partitions = generatePartitions();
+  state.partitions.forEach(p => { state.growthStart[p.mount] = p.used; });
+  state.processes = generateProcesses();
+  state.ioData    = generateIOData();
+  state.exeData   = generateExeData();
+  state.attrData  = generateAttrData();
+  state.largeFolders = generateLargeFolders();
+
+  // Seed history
+  for (let i = 0; i < 60; i++) {
+    state.cpuHistory[i] = Math.max(2, Math.min(95, (state.cpu || 30) + (Math.random()-0.5)*20));
+    state.ramHistory[i] = Math.max(10, Math.min(90, (state.ram || 50) + (Math.random()-0.5)*10));
+  }
+  for (let i = 0; i < 30; i++) {
+    const snap = {};
+    state.partitions.forEach(p => { snap[p.mount] = Math.max(5, p.pct - (30-i)*0.1 + (Math.random()-0.5)*2); });
+    state.diskHistory.push(snap);
+  }
+
+  // Add initial alert for high disk
+  state.partitions.filter(p => p.pct >= 90).forEach(p => {
+    state.alerts.push({
+      level: 'critical', mount: p.mount, ts: Date.now(),
+      title: `CRITICAL: ${p.mount} at ${p.pct.toFixed(1)}% capacity`,
+      detail: `${fmtSize(p.used)} used. Immediate cleanup recommended.`,
+      time: new Date().toTimeString().slice(0,8)
+    });
+  });
+  state.partitions.filter(p => p.pct >= 75 && p.pct < 90).forEach(p => {
+    state.alerts.push({
+      level: 'warning', mount: p.mount, ts: Date.now(),
+      title: `WARNING: ${p.mount} at ${p.pct.toFixed(1)}% — approaching limit`,
+      detail: `${fmtSize(p.total - p.used)} remaining.`,
+      time: new Date().toTimeString().slice(0,8)
+    });
+  });
+  document.getElementById('alertCount').textContent = state.alerts.filter(a=>a.level==='critical').length || 0;
+  if (state.alerts.some(a => a.level === 'critical')) {
+    document.getElementById('alertBanner').classList.add('show');
+    const crit = state.alerts.find(a => a.level === 'critical');
+    document.getElementById('alertText').textContent = crit.title;
+  }
+
+  renderDashboard();
+  renderFeed();
+  updateClock();
+
+  setInterval(tick, 2000);
+  setInterval(updateClock, 1000);
+}
+
+window.addEventListener('DOMContentLoaded', init);
+window.addEventListener('resize', () => {
+  drawSparkline('cpuChart', state.cpuHistory, '#00d4ff', '#00d4ff');
+  drawSparkline('ramChart', state.ramHistory, '#ff6b35', '#ff6b35');
+  drawDiskTrend();
+});
+</script>
+</body>
+</html>
